@@ -1103,7 +1103,7 @@ def criar_cartaz_pdf(
         # forma geométrica (que alarga o preço), o rodapé não desce para
         # baixo nem encolhe — ele continua do lado, com fonte maior.
         # Com o valor grande, a reserva é um pouco menor para ele caber maior.
-        largura_reserva_lado = int(largura_caixa * (0.28 if preco_grande else 0.32))
+        largura_reserva_lado = int(largura_caixa * (0.26 if preco_grande else 0.32))
         largura_bloco_preco = largura_caixa - largura_reserva_lado
         x_esq_preco = float(margem_x)
         centro_preco_x = float(margem_x) + (largura_bloco_preco / 2.0)
@@ -1312,7 +1312,7 @@ def criar_cartaz_pdf(
 
     piso_preco = int(altura * (0.14 if eh_horizontal else 0.11))
     if preco_grande:
-        teto_preco = int(altura * (0.36 if eh_horizontal else 0.32))
+        teto_preco = int(altura * (0.38 if eh_horizontal else 0.32))
     else:
         teto_preco = int(altura * (0.34 if eh_horizontal else 0.28))
     tamanho_fonte_preco = max(piso_preco, min(teto_preco, tam_por_largura))
@@ -1517,19 +1517,25 @@ def criar_cartaz_pdf(
                         linhas_validade_lado = linhas_divididas
                         tam_val_lado = tam_dividido
             tam_obs_lado = min(tam_obs, int(altura * 0.022))
-            # A mensagem do rodapé fica em no máximo 2 linhas, dividida
-            # de forma equilibrada ("ou até enquanto" / "durar o estoque").
-            # A largura usada para ela é menor que a do lado todo, para
-            # ela continuar em 2 linhas mesmo com o lado mais largo.
-            largura_obs_lado = min(largura_lado, int(largura * 0.16))
-            linhas_obs_lado = quebrar_em_duas_linhas_balanceadas(
-                c, obs_texto, f_detalhes, tam_obs_lado, largura_obs_lado
-            )
-            while len(linhas_obs_lado) > 2 and tam_obs_lado > 12:
+            # A mensagem do rodapé fica em uma linha só ("ou até enquanto
+            # durar o estoque"), para o bloco do lado ficar mais curto e
+            # a validade ficar um pouco mais abaixo, com mais espaço para
+            # o valor crescer. Só vai para 2 linhas se não couber em uma
+            # linha nem com a fonte reduzida.
+            linhas_obs_lado = [obs_texto]
+            while tam_obs_lado > 18 and c.stringWidth(obs_texto, f_detalhes, tam_obs_lado) > largura_lado:
                 tam_obs_lado -= 1
+            if c.stringWidth(obs_texto, f_detalhes, tam_obs_lado) > largura_lado:
+                tam_obs_lado = min(tam_obs, int(altura * 0.022))
+                largura_obs_lado = min(largura_lado, int(largura * 0.16))
                 linhas_obs_lado = quebrar_em_duas_linhas_balanceadas(
                     c, obs_texto, f_detalhes, tam_obs_lado, largura_obs_lado
                 )
+                while len(linhas_obs_lado) > 2 and tam_obs_lado > 12:
+                    tam_obs_lado -= 1
+                    linhas_obs_lado = quebrar_em_duas_linhas_balanceadas(
+                        c, obs_texto, f_detalhes, tam_obs_lado, largura_obs_lado
+                    )
             linhas_lado = []
             if validade_info["tem_validade"]:
                 linhas_lado.append((linhas_validade_lado[0], tam_val_lado, (0, 0, 0)))
