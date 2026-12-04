@@ -65,9 +65,18 @@ ALTURA_CARTAZ = 1754
 LARGURA_PAISAGEM = 1754
 ALTURA_PAISAGEM = 1240
 
+# A5 (148 x 210 mm), na mesma densidade dos formatos A4 acima
+# (A4: 210 mm -> 1240 px, logo A5: 148 mm -> 874 px, 210 mm -> 1240 px).
+LARGURA_A5 = 874
+ALTURA_A5 = 1240
+LARGURA_A5_PAISAGEM = 1240
+ALTURA_A5_PAISAGEM = 874
+
 ALTURA_DOBRA_A4_PT = 4.0 * cm
 ALTURA_A4_RETRATO_PT = 29.7 * cm
 ALTURA_A4_PAISAGEM_PT = 21.0 * cm
+ALTURA_A5_RETRATO_PT = 21.0 * cm
+ALTURA_A5_PAISAGEM_PT = 14.8 * cm
 
 
 def obter_usuarios_permitidos():
@@ -278,6 +287,44 @@ def cor_forma_eh_preta(cor_rgb):
 
 def obter_config_formato(formato):
     fmt = str(formato or "vertical").strip().lower()
+
+    if fmt in ("a5_horizontal_dobra", "a5_paisagem_dobra", "a5_landscape_dobra"):
+        fracao_dobra = ALTURA_DOBRA_A4_PT / ALTURA_A5_PAISAGEM_PT
+        return {
+            "largura": LARGURA_A5_PAISAGEM,
+            "altura": ALTURA_A5_PAISAGEM,
+            "formato": "a5_horizontal_dobra",
+            "eh_horizontal": True,
+            "margem_topo_dobra": ALTURA_A5_PAISAGEM * fracao_dobra,
+        }
+
+    if fmt in ("a5_vertical_dobra", "a5_retrato_dobra", "a5_portrait_dobra"):
+        fracao_dobra = ALTURA_DOBRA_A4_PT / ALTURA_A5_RETRATO_PT
+        return {
+            "largura": LARGURA_A5,
+            "altura": ALTURA_A5,
+            "formato": "a5_vertical_dobra",
+            "eh_horizontal": False,
+            "margem_topo_dobra": ALTURA_A5 * fracao_dobra,
+        }
+
+    if fmt in ("a5_horizontal", "a5_paisagem", "a5_landscape"):
+        return {
+            "largura": LARGURA_A5_PAISAGEM,
+            "altura": ALTURA_A5_PAISAGEM,
+            "formato": "a5_horizontal",
+            "eh_horizontal": True,
+            "margem_topo_dobra": 0.0,
+        }
+
+    if fmt in ("a5_vertical", "a5_retrato", "a5_portrait", "a5"):
+        return {
+            "largura": LARGURA_A5,
+            "altura": ALTURA_A5,
+            "formato": "a5_vertical",
+            "eh_horizontal": False,
+            "margem_topo_dobra": 0.0,
+        }
 
     if fmt in ("horizontal_dobra", "paisagem_dobra", "landscape_dobra"):
         fracao_dobra = ALTURA_DOBRA_A4_PT / ALTURA_A4_PAISAGEM_PT
