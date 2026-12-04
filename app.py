@@ -1382,6 +1382,18 @@ def criar_cartaz_pdf(
         y_topo_limite_preco = y_cursor + folga_apos_extra - int(altura * 0.010)
     else:
         y_topo_limite_preco = y_cursor
+    # No em pé, em vez de encolher o valor quando entra um campo extra,
+    # desce a posição do valor junto com o "POR APENAS" e a unidade de
+    # medida, deixando-o mais próximo do limite por cliente, para o
+    # campo extra caber sem diminuir o tamanho da fonte. Só encolhe o
+    # valor se, mesmo descendo até o mínimo, ainda não couber.
+    if not eh_horizontal and y_topo_limite_preco < topo_bloco_preco:
+        excesso = topo_bloco_preco - y_topo_limite_preco
+        y_pos_minimo = (y_limite + int(altura * 0.075)) if tem_limite else int(altura * 0.15)
+        deslocamento = min(excesso, max(0, y_pos_preco - y_pos_minimo))
+        if deslocamento > 0:
+            y_pos_preco -= deslocamento
+            geom_preco, y_por_apenas, y_de, topo_bloco_preco = calcular_cotas_preco(tamanho_fonte_preco)
     # No deitado, com no máximo 1 campo extra e sem limite por cliente,
     # o campo cabe no espaço vazio entre o nome e o valor sem encolher
     # o valor: não aplica o ajuste automático de encolhimento nesse caso.
