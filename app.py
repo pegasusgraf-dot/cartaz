@@ -1081,13 +1081,23 @@ def criar_cartaz_pdf(
     x_dir = largura - margem_x
     centro_x = float(margem_x) + (largura_caixa / 2.0)
 
+    # Sem campos extras entre nome e preço (Leve Por, Observação Extra,
+    # Importado), nome e preço ficam maiores para não sobrar espaço vago.
+    _obs_extra_vazia = dados.get("observacao_extra", "")
+    sem_extras = not (
+        bool(normalizar_campo_extra(dados.get("campo_extra", "")))
+        or (pd.notna(_obs_extra_vazia) and str(_obs_extra_vazia).strip() != "" and str(_obs_extra_vazia).strip().lower() != "nan")
+        or bool(obter_campo_importa(dados))
+    )
+
     if eh_horizontal:
         # Cartaz deitado: o preço fica deslocado para a esquerda, junto
         # com a unidade e a forma geométrica, reservando o lado direito
         # para a validade e a mensagem do rodapé. Assim, ao aplicar uma
         # forma geométrica (que alarga o preço), o rodapé não desce para
         # baixo nem encolhe — ele continua do lado, com fonte maior.
-        largura_reserva_lado = int(largura_caixa * 0.32)
+        # Sem extras, a reserva é um pouco menor para o valor caber maior.
+        largura_reserva_lado = int(largura_caixa * (0.28 if sem_extras else 0.32))
         largura_bloco_preco = largura_caixa - largura_reserva_lado
         x_esq_preco = float(margem_x)
         centro_preco_x = float(margem_x) + (largura_bloco_preco / 2.0)
@@ -1109,14 +1119,6 @@ def criar_cartaz_pdf(
 
     bruto_nome = dados.get("descricao_produtos", "PRODUTO")
     nome_prod = str(bruto_nome if pd.notna(bruto_nome) else "PRODUTO").strip().upper() or "PRODUTO"
-    # Sem campos extras entre nome e preço (Leve Por, Observação Extra,
-    # Importado), nome e preço ficam maiores para não sobrar espaço vago.
-    _obs_extra_vazia = dados.get("observacao_extra", "")
-    sem_extras = not (
-        bool(normalizar_campo_extra(dados.get("campo_extra", "")))
-        or (pd.notna(_obs_extra_vazia) and str(_obs_extra_vazia).strip() != "" and str(_obs_extra_vazia).strip().lower() != "nan")
-        or bool(obter_campo_importa(dados))
-    )
     if tem_dobra:
         tam_nome = int(altura * (0.058 if eh_horizontal else 0.055))
         espaco_pos_imagem = int(altura * 0.022)
@@ -1124,7 +1126,9 @@ def criar_cartaz_pdf(
         tam_nome = int(altura * (0.065 if eh_horizontal else 0.062))
         espaco_pos_imagem = int(altura * 0.028)
     if sem_extras:
-        tam_nome = int(tam_nome * 1.25)
+        # No deitado, o nome cresce mais (1,45x) para fechar o espaço
+        # vago entre o nome e o valor; no em pé, continua 1,25x.
+        tam_nome = int(tam_nome * (1.45 if eh_horizontal else 1.25))
 
     # Nome longo: no máximo 3 linhas — reduz a fonte até caber e, se
     # ainda não couber, corta na 3ª linha com reticências, para não empurrar
