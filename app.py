@@ -1318,23 +1318,75 @@ def criar_cartaz_pdf(
     passo_validade = int(tam_validade * 1.25)
 
     if eh_horizontal:
-        # Rodapé centralizado e empilhado (como no vertical): obs na base,
-        # validade acima dela e limite (desenhado antes, em y_limite) acima
-        # da validade. Nada alinhado à direita nem sobreposto.
-        y_data_h = int(altura * 0.052)
-        y_topo_h = y_data_h + int(tam_validade * 1.45)
-        if validade_info["tem_validade"]:
-            desenhar_texto_centralizado(
-                c, centro_x, y_topo_h, validade_info["linha_topo"], f_detalhes, tam_validade, (0, 0, 0)
-            )
-            desenhar_texto_centralizado(
-                c, centro_x, y_data_h, validade_info["linha_data"], f_detalhes, tam_validade, (255, 0, 0)
-            )
-        linhas_obs = montar_linhas_centralizadas(c, obs_texto, f_detalhes, tam_obs, largura_caixa)
-        y_obs_inicio = y_obs + max(0, len(linhas_obs) - 1) * int(tam_obs * 1.2)
-        desenhar_bloco_centralizado(
-            c, margem_x, y_obs_inicio, obs_texto, f_detalhes, tam_obs, largura_caixa, cor_obs
+        # Cartaz deitado, como na foto do Paulo: a validade e a mensagem
+        # do rodapé ficam no lado direito, ao lado do preço, com a
+        # validade acima da mensagem, tudo alinhado à direita. O limite
+        # continua centralizado abaixo do preço. Só usa o lado direito
+        # quando cabe sem invadir a forma do preço; se o preço for muito
+        # largo, volta ao empilhado centralizado de antes.
+        borda_dir_forma = (
+            geom_preco["x_esq_forma"] + geom_preco["largura_forma"]
+            if geom_preco.get("tem_forma_valor")
+            else geom_preco["x_inicial"] + geom_preco["largura_total_preco"]
         )
+        folga_lado = int(altura * 0.020)
+        largura_lado = x_dir - (borda_dir_forma + folga_lado)
+        if largura_lado >= int(largura * 0.08):
+            # Fonte pequena, como na foto: a validade e a mensagem cabem
+            # no espaço estreito ao lado do preço.
+            tam_val_lado = min(tam_validade, int(altura * 0.018))
+            while tam_val_lado > 12 and validade_info["tem_validade"] and (
+                c.stringWidth(validade_info["linha_topo"], f_detalhes, tam_val_lado) > largura_lado
+                or c.stringWidth(validade_info["linha_data"], f_detalhes, tam_val_lado) > largura_lado
+            ):
+                tam_val_lado -= 1
+            tam_obs_lado = min(tam_obs, int(altura * 0.018))
+            linhas_obs_lado = montar_linhas_centralizadas(
+                c, obs_texto, f_detalhes, tam_obs_lado, largura_lado
+            )
+            while len(linhas_obs_lado) > 3 and tam_obs_lado > 12:
+                tam_obs_lado -= 1
+                linhas_obs_lado = montar_linhas_centralizadas(
+                    c, obs_texto, f_detalhes, tam_obs_lado, largura_lado
+                )
+            linhas_lado = []
+            if validade_info["tem_validade"]:
+                linhas_lado.append((validade_info["linha_topo"], tam_val_lado, (0, 0, 0)))
+                linhas_lado.append((validade_info["linha_data"], tam_val_lado, (255, 0, 0)))
+            for linha_obs in linhas_obs_lado:
+                linhas_lado.append((linha_obs, tam_obs_lado, cor_obs))
+            # Centraliza o bloco na vertical, na altura da forma do preço.
+            y_centro_preco = (geom_preco["y_topo_total"] + geom_preco["y_baixo_forma"]) / 2.0
+            altura_total_lado = sum(tam * 1.25 for _, tam, _ in linhas_lado)
+            y_linha = y_centro_preco + (altura_total_lado / 2.0) - linhas_lado[0][1]
+            if tem_limite:
+                # Se a base da última linha ficar sobre o limite, empurra
+                # o bloco para cima.
+                y_min_lado = y_limite + tamanho_fonte_limite + int(altura * 0.020)
+                base_ultima = y_linha - sum(tam * 1.25 for _, tam, _ in linhas_lado[:-1])
+                if base_ultima < y_min_lado:
+                    y_linha += y_min_lado - base_ultima
+            for texto_lado, tam_lado, cor_lado in linhas_lado:
+                c.setFont(f_detalhes, tam_lado)
+                c.setFillColorRGB(cor_lado[0] / 255, cor_lado[1] / 255, cor_lado[2] / 255)
+                c.drawRightString(x_dir, y_linha, texto_lado)
+                y_linha -= tam_lado * 1.25
+        else:
+            # Preço largo demais para o lado: empilhado centralizado.
+            y_data_h = int(altura * 0.052)
+            y_topo_h = y_data_h + int(tam_validade * 1.45)
+            if validade_info["tem_validade"]:
+                desenhar_texto_centralizado(
+                    c, centro_x, y_topo_h, validade_info["linha_topo"], f_detalhes, tam_validade, (0, 0, 0)
+                )
+                desenhar_texto_centralizado(
+                    c, centro_x, y_data_h, validade_info["linha_data"], f_detalhes, tam_validade, (255, 0, 0)
+                )
+            linhas_obs = montar_linhas_centralizadas(c, obs_texto, f_detalhes, tam_obs, largura_caixa)
+            y_obs_inicio = y_obs + max(0, len(linhas_obs) - 1) * int(tam_obs * 1.2)
+            desenhar_bloco_centralizado(
+                c, margem_x, y_obs_inicio, obs_texto, f_detalhes, tam_obs, largura_caixa, cor_obs
+            )
     else:
         if validade_info["tem_validade"]:
             y_data_vert = int(altura * 0.046)
