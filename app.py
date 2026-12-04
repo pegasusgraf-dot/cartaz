@@ -1072,9 +1072,20 @@ def criar_cartaz_pdf(
     x_dir = largura - margem_x
     centro_x = float(margem_x) + (largura_caixa / 2.0)
 
-    largura_bloco_preco = largura_caixa
-    x_esq_preco = float(margem_x)
-    centro_preco_x = centro_x
+    if eh_horizontal:
+        # Cartaz deitado: o preço fica deslocado para a esquerda, junto
+        # com a unidade e a forma geométrica, reservando o lado direito
+        # para a validade e a mensagem do rodapé. Assim, ao aplicar uma
+        # forma geométrica (que alarga o preço), o rodapé não desce para
+        # baixo nem encolhe — ele continua do lado, com fonte maior.
+        largura_reserva_lado = int(largura_caixa * 0.25)
+        largura_bloco_preco = largura_caixa - largura_reserva_lado
+        x_esq_preco = float(margem_x)
+        centro_preco_x = float(margem_x) + (largura_bloco_preco / 2.0)
+    else:
+        largura_bloco_preco = largura_caixa
+        x_esq_preco = float(margem_x)
+        centro_preco_x = centro_x
     largura_bloco_rodape_dir = largura_caixa * 0.36 if eh_horizontal else largura_caixa
 
     # Rodapé empilhado: obs na base, validade acima dela e limite acima
@@ -1314,11 +1325,11 @@ def criar_cartaz_pdf(
         p_normal_formatado = formatar_preco(p_normal)
         texto_de = f"De: R$ {p_normal_formatado}"
 
-        desenhar_texto_centralizado(c, centro_x, y_de, texto_de, f_preco_normal, tamanho_fonte_normal, (0, 0, 0))
+        desenhar_texto_centralizado(c, centro_preco_x, y_de, texto_de, f_preco_normal, tamanho_fonte_normal, (0, 0, 0))
 
         c.setFont(f_preco_normal, tamanho_fonte_normal)
         largura_texto_de = c.stringWidth(texto_de, f_preco_normal, tamanho_fonte_normal)
-        x_inicio_linha = centro_x - (largura_texto_de / 2.0)
+        x_inicio_linha = centro_preco_x - (largura_texto_de / 2.0)
         x_fim_linha = x_inicio_linha + largura_texto_de
         y_traco = y_de + (tamanho_fonte_normal * 0.35)
         c.setStrokeColorRGB(1, 0, 0)
@@ -1370,7 +1381,7 @@ def criar_cartaz_pdf(
         dados.get("data_termino", ""),
     )
     obs_texto = obter_observacao(dados) or "*Ou enquanto durar o estoque*"
-    tam_validade = int(altura * (0.025 if eh_horizontal else 0.020))
+    tam_validade = int(altura * (0.028 if eh_horizontal else 0.020))
     passo_validade = int(tam_validade * 1.25)
 
     if eh_horizontal:
@@ -1401,7 +1412,7 @@ def criar_cartaz_pdf(
                     tam -= 1
                 return tam
 
-            tam_val_inicial = min(tam_validade, int(altura * 0.024))
+            tam_val_inicial = min(tam_validade, int(altura * 0.028))
             linhas_validade_lado = []
             tam_val_lado = tam_val_inicial
             if validade_info["tem_validade"]:
@@ -1420,13 +1431,16 @@ def criar_cartaz_pdf(
             tam_obs_lado = min(tam_obs, int(altura * 0.018))
             # A mensagem do rodapé fica em no máximo 2 linhas, dividida
             # de forma equilibrada ("ou até enquanto" / "durar o estoque").
+            # A largura usada para ela é menor que a do lado todo, para
+            # ela continuar em 2 linhas mesmo com o lado mais largo.
+            largura_obs_lado = min(largura_lado, int(largura * 0.16))
             linhas_obs_lado = quebrar_em_duas_linhas_balanceadas(
-                c, obs_texto, f_detalhes, tam_obs_lado, largura_lado
+                c, obs_texto, f_detalhes, tam_obs_lado, largura_obs_lado
             )
             while len(linhas_obs_lado) > 2 and tam_obs_lado > 12:
                 tam_obs_lado -= 1
                 linhas_obs_lado = quebrar_em_duas_linhas_balanceadas(
-                    c, obs_texto, f_detalhes, tam_obs_lado, largura_lado
+                    c, obs_texto, f_detalhes, tam_obs_lado, largura_obs_lado
                 )
             linhas_lado = []
             if validade_info["tem_validade"]:
