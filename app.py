@@ -1361,11 +1361,12 @@ def criar_cartaz_pdf(
                 linhas_lado.append((validade_info["linha_data"], tam_val_lado, (255, 0, 0)))
             for linha_obs in linhas_obs_lado:
                 linhas_lado.append((linha_obs, tam_obs_lado, cor_obs))
-            # Alinha a base do bloco com a linha debaixo do valor: a
-            # última linha da mensagem fica na mesma linha da base do
-            # preço (y_pos_preco), como na foto do Paulo. A validade
-            # fica acima da mensagem.
-            y_base_lado = y_pos_preco
+            # Alinha a base do bloco com a última linha: só o valor,
+            # a última linha da mensagem fica na mesma linha da base
+            # do preço (y_pos_preco); com limite por cliente, fica na
+            # mesma linha do limite (y_limite). A validade fica acima
+            # da mensagem.
+            y_base_lado = y_limite if tem_limite else y_pos_preco
             y_linha = y_base_lado + sum(tam * 1.25 for _, tam, _ in linhas_lado[:-1])
             for texto_lado, tam_lado, cor_lado in linhas_lado:
                 c.setFont(f_detalhes, tam_lado)
