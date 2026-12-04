@@ -899,8 +899,23 @@ def calcular_geometria_preco_oferta(
         + (largura_centavos / 2.0)
     )
     x_centro_preco = x_inicial + (largura_total_preco / 2.0)
-    x_unidade = x_centro_centavos if largura_centavos >= tamanho_unidade else x_centro_preco
-    y_unidade = y_centavos - espaco_unidade - (tamanho_unidade * 0.85) if tem_unidade else y_base_total
+    # Unidade de medida alinhada com os centavos: na mesma linha dos
+    # centavos, logo depois deles. Se não couber na página, fica abaixo
+    # dos centavos, centralizada com eles, como antes.
+    c.setFont(fonte, tamanho_unidade)
+    largura_unidade = c.stringWidth(unidade_limpa, fonte, tamanho_unidade) if tem_unidade else 0.0
+    borda_direita_centavos = x_centro_centavos + (largura_centavos / 2.0)
+    x_unidade_lado = borda_direita_centavos + espaco_unidade + (largura_unidade / 2.0)
+    limite_direita_unidade = float(x_esq) + largura_caixa + (tamanho_inteiro * 0.5)
+    unidade_ao_lado = bool(
+        tem_unidade and x_unidade_lado + (largura_unidade / 2.0) <= limite_direita_unidade
+    )
+    if unidade_ao_lado:
+        x_unidade = x_unidade_lado
+        y_unidade = y_centavos
+    else:
+        x_unidade = x_centro_centavos
+        y_unidade = y_centavos - espaco_unidade - (tamanho_unidade * 0.85) if tem_unidade else y_base_total
 
     tipo_forma = normalizar_forma_valor(forma_valor)
     tem_forma_valor = tipo_forma != "nenhuma"
@@ -908,7 +923,11 @@ def calcular_geometria_preco_oferta(
     pad_y = max(8.0, tamanho_inteiro * 0.06)
     x_esq_forma = x_inicial - pad_x
     y_baixo_forma = y_base_total - pad_y
+    # Com a unidade ao lado dos centavos, a forma acompanha e inclui
+    # a unidade também.
     largura_forma = largura_total_preco + (pad_x * 2.0)
+    if unidade_ao_lado:
+        largura_forma += espaco_unidade + largura_unidade
     altura_forma = (y_topo_total - y_base_total) + (pad_y * 2.0)
 
     return {
@@ -1078,7 +1097,7 @@ def criar_cartaz_pdf(
         # para a validade e a mensagem do rodapé. Assim, ao aplicar uma
         # forma geométrica (que alarga o preço), o rodapé não desce para
         # baixo nem encolhe — ele continua do lado, com fonte maior.
-        largura_reserva_lado = int(largura_caixa * 0.25)
+        largura_reserva_lado = int(largura_caixa * 0.32)
         largura_bloco_preco = largura_caixa - largura_reserva_lado
         x_esq_preco = float(margem_x)
         centro_preco_x = float(margem_x) + (largura_bloco_preco / 2.0)
@@ -1244,8 +1263,10 @@ def criar_cartaz_pdf(
     )
     largura_referencia_amostra = max(1.0, geom_amostra["largura_total_preco"])
     if sem_extras:
-        # No horizontal, cresce menos para não espremer o rodapé do lado.
-        largura_desejada_preco = largura_bloco_preco * (0.84 if eh_horizontal else 0.92)
+        # Sem campos extras, o valor cresce mais para ficar visível na
+        # placa; no deitado, o preço já está deslocado para a esquerda,
+        # então o rodapé do lado continua cabendo.
+        largura_desejada_preco = largura_bloco_preco * 0.92
     else:
         largura_desejada_preco = largura_bloco_preco * (0.78 if eh_horizontal else 0.84)
     tam_por_largura = int(tam_base_amostra * (largura_desejada_preco / largura_referencia_amostra))
@@ -1366,7 +1387,10 @@ def criar_cartaz_pdf(
         w_fim = c.stringWidth(txt_limite_fim, f_preco_oferta, tamanho_fonte_limite)
         w_total_limite = w_ini + w_val + w_fim
 
-        x_inicial_limite = centro_x - (w_total_limite / 2.0)
+        # No deitado, o limite fica centralizado com o valor (que está
+        # deslocado para a esquerda); no em pé, o valor já é centralizado.
+        centro_limite = centro_preco_x if eh_horizontal else centro_x
+        x_inicial_limite = centro_limite - (w_total_limite / 2.0)
 
         c.setFillColorRGB(0, 0, 0)
         c.drawString(x_inicial_limite, y_limite, txt_limite_ini)
@@ -1428,7 +1452,7 @@ def criar_cartaz_pdf(
                     if tam_dividido > tam_val_lado:
                         linhas_validade_lado = linhas_divididas
                         tam_val_lado = tam_dividido
-            tam_obs_lado = min(tam_obs, int(altura * 0.018))
+            tam_obs_lado = min(tam_obs, int(altura * 0.022))
             # A mensagem do rodapé fica em no máximo 2 linhas, dividida
             # de forma equilibrada ("ou até enquanto" / "durar o estoque").
             # A largura usada para ela é menor que a do lado todo, para
