@@ -1144,6 +1144,25 @@ def criar_cartaz_pdf(
         linhas_nome = linhas_nome[:3]
         linhas_nome[-1] = (linhas_nome[-1].rstrip() + " …").strip()
 
+    # No vertical, sem campos extras, um nome com mais de uma palavra
+    # que caberia em uma linha só vai em duas linhas, para diminuir o
+    # espaço vago entre o nome e o valor. A divisão é equilibrada pela
+    # largura das duas partes.
+    if (not eh_horizontal) and sem_extras and len(linhas_nome) == 1 and len(nome_prod.split()) > 1:
+        palavras_nome = nome_prod.split(" ")
+        melhor_divisao = None
+        for i in range(1, len(palavras_nome)):
+            parte1 = " ".join(palavras_nome[:i])
+            parte2 = " ".join(palavras_nome[i:])
+            w1 = c.stringWidth(parte1, f_produto, tam_nome)
+            w2 = c.stringWidth(parte2, f_produto, tam_nome)
+            if max(w1, w2) <= largura_caixa:
+                diferenca = abs(w1 - w2)
+                if melhor_divisao is None or diferenca < melhor_divisao[0]:
+                    melhor_divisao = (diferenca, parte1, parte2)
+        if melhor_divisao is not None:
+            linhas_nome = [melhor_divisao[1], melhor_divisao[2]]
+
     y_nome_inicial = topo_util - altura_topo - espaco_pos_imagem - tam_nome
     passo_fixo_nome = int(tam_nome * 1.22)
 
