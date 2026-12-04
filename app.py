@@ -1127,6 +1127,12 @@ def criar_cartaz_pdf(
 
         y_cursor -= int(altura * 0.042)
 
+    if not tem_extra and (tem_obs_extra or tem_importa):
+        # Sem "Leve Por", a observação ficava colada no nome do produto:
+        # reserva o espaço da linha do "Leve Por", para ela ficar no
+        # mesmo lugar de quando o "Leve Por" está preenchido.
+        y_cursor -= tamanho_fonte_extra + int(altura * 0.042)
+
     if tem_obs_extra:
         y_cursor = desenhar_bloco_centralizado(
             c,
@@ -1355,17 +1361,12 @@ def criar_cartaz_pdf(
                 linhas_lado.append((validade_info["linha_data"], tam_val_lado, (255, 0, 0)))
             for linha_obs in linhas_obs_lado:
                 linhas_lado.append((linha_obs, tam_obs_lado, cor_obs))
-            # Centraliza o bloco na vertical, na altura da forma do preço.
-            y_centro_preco = (geom_preco["y_topo_total"] + geom_preco["y_baixo_forma"]) / 2.0
-            altura_total_lado = sum(tam * 1.25 for _, tam, _ in linhas_lado)
-            y_linha = y_centro_preco + (altura_total_lado / 2.0) - linhas_lado[0][1]
-            if tem_limite:
-                # Se a base da última linha ficar sobre o limite, empurra
-                # o bloco para cima.
-                y_min_lado = y_limite + tamanho_fonte_limite + int(altura * 0.020)
-                base_ultima = y_linha - sum(tam * 1.25 for _, tam, _ in linhas_lado[:-1])
-                if base_ultima < y_min_lado:
-                    y_linha += y_min_lado - base_ultima
+            # Alinha a base do bloco com a linha debaixo do valor: a
+            # última linha da mensagem fica na mesma linha da base do
+            # preço (y_pos_preco), como na foto do Paulo. A validade
+            # fica acima da mensagem.
+            y_base_lado = y_pos_preco
+            y_linha = y_base_lado + sum(tam * 1.25 for _, tam, _ in linhas_lado[:-1])
             for texto_lado, tam_lado, cor_lado in linhas_lado:
                 c.setFont(f_detalhes, tam_lado)
                 c.setFillColorRGB(cor_lado[0] / 255, cor_lado[1] / 255, cor_lado[2] / 255)
