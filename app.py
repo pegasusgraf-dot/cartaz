@@ -645,6 +645,37 @@ def desenhar_bloco_centralizado(
     return y
 
 
+def quebrar_em_duas_linhas_balanceadas(c, texto, fonte, tamanho, largura_max):
+    """Divide um texto em no máximo 2 linhas, equilibradas.
+
+    Ex.: "ou até enquanto durar o estoque" -> ["ou até enquanto",
+    "durar o estoque"], em vez de encher a primeira linha e deixar só
+    "estoque" na segunda. Se couber em 1 linha, devolve 1 linha.
+    """
+    texto_limpo = " ".join(str(texto or "").split())
+    if not texto_limpo:
+        return []
+    c.setFont(fonte, tamanho)
+    if c.stringWidth(texto_limpo, fonte, tamanho) <= largura_max:
+        return [texto_limpo]
+    palavras = texto_limpo.split(" ")
+    if len(palavras) < 2:
+        return montar_linhas_centralizadas(c, texto_limpo, fonte, tamanho, largura_max)
+    melhor = None
+    for i in range(1, len(palavras)):
+        linha1 = " ".join(palavras[:i])
+        linha2 = " ".join(palavras[i:])
+        w1 = c.stringWidth(linha1, fonte, tamanho)
+        w2 = c.stringWidth(linha2, fonte, tamanho)
+        if w1 <= largura_max and w2 <= largura_max:
+            score = (max(w1, w2), abs(w1 - w2))
+            if melhor is None or score < melhor[0]:
+                melhor = (score, [linha1, linha2])
+    if melhor:
+        return melhor[1]
+    return montar_linhas_centralizadas(c, texto_limpo, fonte, tamanho, largura_max)
+
+
 def desenhar_bloco_alinhado_direita(
     c,
     x_dir,
@@ -1339,7 +1370,7 @@ def criar_cartaz_pdf(
         dados.get("data_termino", ""),
     )
     obs_texto = obter_observacao(dados) or "*Ou enquanto durar o estoque*"
-    tam_validade = int(altura * (0.021 if eh_horizontal else 0.017))
+    tam_validade = int(altura * (0.025 if eh_horizontal else 0.020))
     passo_validade = int(tam_validade * 1.25)
 
     if eh_horizontal:
@@ -1357,27 +1388,50 @@ def criar_cartaz_pdf(
         folga_lado = int(altura * 0.020)
         largura_lado = x_dir - (borda_dir_forma + folga_lado)
         if largura_lado >= int(largura * 0.08):
-            # Fonte pequena, como na foto: a validade e a mensagem cabem
-            # no espaço estreito ao lado do preço.
-            tam_val_lado = min(tam_validade, int(altura * 0.018))
-            while tam_val_lado > 12 and validade_info["tem_validade"] and (
-                c.stringWidth(validade_info["linha_topo"], f_detalhes, tam_val_lado) > largura_lado
-                or c.stringWidth(validade_info["linha_data"], f_detalhes, tam_val_lado) > largura_lado
-            ):
-                tam_val_lado -= 1
+            # Validade maior e mais legível no lado direito: testa a
+            # validade em 2 linhas como antes e também dividida em
+            # "OFERTA VÁLIDA" / "PARA: <data>" (ou "OFERTAS VÁLIDAS" /
+            # "DE: <datas>"), e usa a opção que permite a fonte maior
+            # sem invadir o preço.
+            def _tam_para_linhas(linhas_validade, tam_inicial):
+                tam = tam_inicial
+                while tam > 12 and any(
+                    c.stringWidth(linha, f_detalhes, tam) > largura_lado for linha in linhas_validade
+                ):
+                    tam -= 1
+                return tam
+
+            tam_val_inicial = min(tam_validade, int(altura * 0.024))
+            linhas_validade_lado = []
+            tam_val_lado = tam_val_inicial
+            if validade_info["tem_validade"]:
+                linhas_validade_lado = [validade_info["linha_topo"], validade_info["linha_data"]]
+                tam_val_lado = _tam_para_linhas(linhas_validade_lado, tam_val_inicial)
+                palavras_topo = validade_info["linha_topo"].split(" ")
+                if len(palavras_topo) > 1:
+                    linhas_divididas = [
+                        " ".join(palavras_topo[:-1]),
+                        palavras_topo[-1] + " " + validade_info["linha_data"],
+                    ]
+                    tam_dividido = _tam_para_linhas(linhas_divididas, tam_val_inicial)
+                    if tam_dividido > tam_val_lado:
+                        linhas_validade_lado = linhas_divididas
+                        tam_val_lado = tam_dividido
             tam_obs_lado = min(tam_obs, int(altura * 0.018))
-            linhas_obs_lado = montar_linhas_centralizadas(
+            # A mensagem do rodapé fica em no máximo 2 linhas, dividida
+            # de forma equilibrada ("ou até enquanto" / "durar o estoque").
+            linhas_obs_lado = quebrar_em_duas_linhas_balanceadas(
                 c, obs_texto, f_detalhes, tam_obs_lado, largura_lado
             )
-            while len(linhas_obs_lado) > 3 and tam_obs_lado > 12:
+            while len(linhas_obs_lado) > 2 and tam_obs_lado > 12:
                 tam_obs_lado -= 1
-                linhas_obs_lado = montar_linhas_centralizadas(
+                linhas_obs_lado = quebrar_em_duas_linhas_balanceadas(
                     c, obs_texto, f_detalhes, tam_obs_lado, largura_lado
                 )
             linhas_lado = []
             if validade_info["tem_validade"]:
-                linhas_lado.append((validade_info["linha_topo"], tam_val_lado, (0, 0, 0)))
-                linhas_lado.append((validade_info["linha_data"], tam_val_lado, (255, 0, 0)))
+                linhas_lado.append((linhas_validade_lado[0], tam_val_lado, (0, 0, 0)))
+                linhas_lado.append((linhas_validade_lado[1], tam_val_lado, (255, 0, 0)))
             for linha_obs in linhas_obs_lado:
                 linhas_lado.append((linha_obs, tam_obs_lado, cor_obs))
             # Alinha a base do bloco com a última linha: só o valor,
@@ -1409,6 +1463,13 @@ def criar_cartaz_pdf(
                 c, margem_x, y_obs_inicio, obs_texto, f_detalhes, tam_obs, largura_caixa, cor_obs
             )
     else:
+        # Rodapé em no máximo 2 linhas, diminuindo a fonte se preciso.
+        tam_obs_vert = tam_obs
+        while (
+            len(montar_linhas_centralizadas(c, obs_texto, f_detalhes, tam_obs_vert, largura_caixa)) > 2
+            and tam_obs_vert > 12
+        ):
+            tam_obs_vert -= 1
         if validade_info["tem_validade"]:
             y_data_vert = int(altura * 0.046)
             y_topo_vert = y_data_vert + passo_validade
@@ -1420,11 +1481,11 @@ def criar_cartaz_pdf(
                 c, centro_x, y_data_vert, validade_info["linha_data"], f_detalhes, tam_validade, (255, 0, 0)
             )
             desenhar_bloco_centralizado(
-                c, margem_x, y_obs, obs_texto, f_detalhes, tam_obs, largura_caixa, cor_obs
+                c, margem_x, y_obs, obs_texto, f_detalhes, tam_obs_vert, largura_caixa, cor_obs
             )
         else:
             desenhar_bloco_centralizado(
-                c, margem_x, int(altura * 0.026), obs_texto, f_detalhes, tam_obs, largura_caixa, cor_obs
+                c, margem_x, int(altura * 0.026), obs_texto, f_detalhes, tam_obs_vert, largura_caixa, cor_obs
             )
 
     if tem_dobra:
