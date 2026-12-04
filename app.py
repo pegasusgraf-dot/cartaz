@@ -1084,11 +1084,17 @@ def criar_cartaz_pdf(
     # Sem campos extras entre nome e preço (Leve Por, Observação Extra,
     # Importado), nome e preço ficam maiores para não sobrar espaço vago.
     _obs_extra_vazia = dados.get("observacao_extra", "")
-    sem_extras = not (
-        bool(normalizar_campo_extra(dados.get("campo_extra", "")))
-        or (pd.notna(_obs_extra_vazia) and str(_obs_extra_vazia).strip() != "" and str(_obs_extra_vazia).strip().lower() != "nan")
-        or bool(obter_campo_importa(dados))
-    )
+    _tem_campo_extra = bool(normalizar_campo_extra(dados.get("campo_extra", "")))
+    _tem_obs_extra = bool(pd.notna(_obs_extra_vazia) and str(_obs_extra_vazia).strip() != "" and str(_obs_extra_vazia).strip().lower() != "nan")
+    _tem_importa = bool(obter_campo_importa(dados))
+    sem_extras = not (_tem_campo_extra or _tem_obs_extra or _tem_importa)
+    n_extras = int(_tem_campo_extra) + int(_tem_obs_extra) + int(_tem_importa)
+    # No deitado, com no máximo 1 campo extra, o valor fica grande como
+    # sem extras, porque o campo cabe no espaço vazio entre o nome e o
+    # valor. Com 2 ou mais campos extras, o valor e o Leve Por baixam
+    # proporcionalmente (0,85x) para caber nesse lugar.
+    preco_grande = sem_extras or (eh_horizontal and n_extras <= 1)
+    fator_extra_duplo = 0.85 if (eh_horizontal and n_extras >= 2) else 1.0
 
     if eh_horizontal:
         # Cartaz deitado: o preço fica deslocado para a esquerda, junto
@@ -1096,8 +1102,8 @@ def criar_cartaz_pdf(
         # para a validade e a mensagem do rodapé. Assim, ao aplicar uma
         # forma geométrica (que alarga o preço), o rodapé não desce para
         # baixo nem encolhe — ele continua do lado, com fonte maior.
-        # Sem extras, a reserva é um pouco menor para o valor caber maior.
-        largura_reserva_lado = int(largura_caixa * (0.28 if sem_extras else 0.32))
+        # Com o valor grande, a reserva é um pouco menor para ele caber maior.
+        largura_reserva_lado = int(largura_caixa * (0.28 if preco_grande else 0.32))
         largura_bloco_preco = largura_caixa - largura_reserva_lado
         x_esq_preco = float(margem_x)
         centro_preco_x = float(margem_x) + (largura_bloco_preco / 2.0)
@@ -1125,10 +1131,12 @@ def criar_cartaz_pdf(
     else:
         tam_nome = int(altura * (0.065 if eh_horizontal else 0.062))
         espaco_pos_imagem = int(altura * 0.028)
-    if sem_extras:
-        # No deitado, o nome cresce mais (1,45x) para fechar o espaço
-        # vago entre o nome e o valor; no em pé, continua 1,25x.
-        tam_nome = int(tam_nome * (1.45 if eh_horizontal else 1.25))
+    if eh_horizontal:
+        # No deitado, o nome cresce (1,45x) com ou sem campos extras,
+        # para fechar o espaço vago entre o nome e o valor.
+        tam_nome = int(tam_nome * 1.45)
+    elif sem_extras:
+        tam_nome = int(tam_nome * 1.25)
 
     # Nome longo: no máximo 3 linhas — reduz a fonte até caber e, se
     # ainda não couber, corta na 3ª linha com reticências, para não empurrar
@@ -1136,9 +1144,10 @@ def criar_cartaz_pdf(
     linhas_nome = montar_linhas_centralizadas(c, nome_prod, f_produto, tam_nome, largura_caixa)
     tam_nome_minimo = max(18, int(altura * 0.030))
     while len(linhas_nome) > 3 and tam_nome > tam_nome_minimo:
-        # Passo menor sem extras, para o nome longo não encolher abaixo
-        # do tamanho que teria com os campos extras preenchidos.
-        tam_nome = max(tam_nome_minimo, int(tam_nome * (0.95 if sem_extras else 0.88)))
+        # Passo menor quando o nome está aumentado, para o nome longo não
+        # encolher abaixo do tamanho que teria com os campos extras
+        # preenchidos.
+        tam_nome = max(tam_nome_minimo, int(tam_nome * (0.95 if (sem_extras or eh_horizontal) else 0.88)))
         linhas_nome = montar_linhas_centralizadas(c, nome_prod, f_produto, tam_nome, largura_caixa)
     if len(linhas_nome) > 3:
         linhas_nome = linhas_nome[:3]
@@ -1194,9 +1203,14 @@ def criar_cartaz_pdf(
     tem_importa = bool(texto_importa)
 
     tamanho_fonte_extra = int(altura * (0.042 if eh_horizontal else 0.042))
+    tam_sub_extra = int(altura * (0.023 if eh_horizontal else 0.019))
+    # No deitado, com 2 ou mais campos extras, o Leve Por e a
+    # observação baixam proporcionalmente (0,85x) junto com o valor.
+    if fator_extra_duplo < 1.0:
+        tamanho_fonte_extra = int(tamanho_fonte_extra * fator_extra_duplo)
+        tam_sub_extra = int(tam_sub_extra * fator_extra_duplo)
     espaco_antes_extra = int(altura * (0.024 if tem_dobra else 0.032))
     y_cursor = y_base_produto - espaco_antes_extra - (tamanho_fonte_extra if tem_extra else 0)
-    tam_sub_extra = int(altura * (0.023 if eh_horizontal else 0.019))
 
     if tem_extra:
         texto_inicio = "LEVE "
@@ -1222,8 +1236,13 @@ def criar_cartaz_pdf(
     if not tem_extra and (tem_obs_extra or tem_importa):
         # Sem "Leve Por", a observação ficava colada no nome do produto:
         # reserva o espaço da linha do "Leve Por", para ela ficar no
-        # mesmo lugar de quando o "Leve Por" está preenchido.
-        y_cursor -= tamanho_fonte_extra + int(altura * 0.042)
+        # mesmo lugar de quando o "Leve Por" está preenchido. No deitado,
+        # com o nome aumentado em duas linhas, basta metade da reserva
+        # para a observação ficar no lugar do "Leve Por".
+        if eh_horizontal:
+            y_cursor -= tamanho_fonte_extra
+        else:
+            y_cursor -= tamanho_fonte_extra + int(altura * 0.042)
 
     if tem_obs_extra:
         y_cursor = desenhar_bloco_centralizado(
@@ -1281,21 +1300,26 @@ def criar_cartaz_pdf(
         modo_caixa_unidade=modo_caixa_unidade,
     )
     largura_referencia_amostra = max(1.0, geom_amostra["largura_total_preco"])
-    if sem_extras:
-        # Sem campos extras, o valor cresce mais para ficar visível na
-        # placa; no deitado, o preço já está deslocado para a esquerda,
-        # então o rodapé do lado continua cabendo.
+    if preco_grande:
+        # Sem campos extras, ou com só 1 campo extra no deitado, o valor
+        # cresce mais para ficar visível na placa; no deitado, o preço já
+        # está deslocado para a esquerda, então o rodapé do lado continua
+        # cabendo.
         largura_desejada_preco = largura_bloco_preco * 0.92
     else:
         largura_desejada_preco = largura_bloco_preco * (0.78 if eh_horizontal else 0.84)
     tam_por_largura = int(tam_base_amostra * (largura_desejada_preco / largura_referencia_amostra))
 
     piso_preco = int(altura * (0.14 if eh_horizontal else 0.11))
-    if sem_extras:
+    if preco_grande:
         teto_preco = int(altura * (0.36 if eh_horizontal else 0.32))
     else:
         teto_preco = int(altura * (0.34 if eh_horizontal else 0.28))
     tamanho_fonte_preco = max(piso_preco, min(teto_preco, tam_por_largura))
+    # No deitado, com 2 ou mais campos extras, o valor baixa
+    # proporcionalmente (0,85x) para os campos caberem entre o nome e ele.
+    if fator_extra_duplo < 1.0:
+        tamanho_fonte_preco = max(piso_preco, int(tamanho_fonte_preco * fator_extra_duplo))
 
     if eh_horizontal:
         y_pos_preco = int(altura * 0.175) if tem_limite else int(altura * 0.130)
@@ -1342,8 +1366,29 @@ def criar_cartaz_pdf(
     geom_preco, y_por_apenas, y_de, topo_bloco_preco = calcular_cotas_preco(tamanho_fonte_preco)
 
     limite_superior_preco = (y_limite + int(altura * 0.095)) if eh_horizontal else (y_limite + int(altura * 0.125))
-    if y_cursor < topo_bloco_preco and topo_bloco_preco > limite_superior_preco:
-        disponivel = max(1, y_cursor - limite_superior_preco)
+    # No deitado, o limite do topo do valor é a base da última linha de
+    # campo extra desenhada, e não o y_cursor final, que já vem uma linha
+    # abaixo dela (espaço reservado para a próxima linha que não existe).
+    # No em pé, mantém o y_cursor conservador de antes.
+    if eh_horizontal:
+        if tem_importa:
+            folga_apos_extra = int(tam_sub_extra * 1.20) + int(altura * 0.015)
+        elif tem_obs_extra:
+            folga_apos_extra = int(tamanho_fonte_limite * 1.18) + int(altura * 0.018)
+        elif tem_extra:
+            folga_apos_extra = int(altura * 0.042)
+        else:
+            folga_apos_extra = 0
+        y_topo_limite_preco = y_cursor + folga_apos_extra - int(altura * 0.010)
+    else:
+        y_topo_limite_preco = y_cursor
+    # No deitado, com no máximo 1 campo extra e sem limite por cliente,
+    # o campo cabe no espaço vazio entre o nome e o valor sem encolher
+    # o valor: não aplica o ajuste automático de encolhimento nesse caso.
+    # Com limite, o "De:" sobe e o ajuste continua necessário para não
+    # sobrepor o campo extra.
+    if y_topo_limite_preco < topo_bloco_preco and topo_bloco_preco > limite_superior_preco and not (eh_horizontal and n_extras <= 1 and not tem_limite):
+        disponivel = max(1, y_topo_limite_preco - limite_superior_preco)
         necessario = max(1, topo_bloco_preco - limite_superior_preco)
         fator_ajuste = max(0.55, min(1.0, disponivel / float(necessario)))
         piso_ajuste = int(altura * (0.12 if eh_horizontal else 0.088))
