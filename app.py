@@ -902,20 +902,14 @@ def calcular_geometria_preco_oferta(
     # Unidade de medida alinhada com os centavos: na mesma linha dos
     # centavos, logo depois deles. Se não couber na página, fica abaixo
     # dos centavos, centralizada com eles, como antes.
-    c.setFont(fonte, tamanho_unidade)
-    largura_unidade = c.stringWidth(unidade_limpa, fonte, tamanho_unidade) if tem_unidade else 0.0
+    c.setFont(fonte_unidade, tamanho_unidade)
+    largura_unidade = c.stringWidth(unidade_limpa, fonte_unidade, tamanho_unidade) if tem_unidade else 0.0
+    # Unidade de medida embaixo dos centavos, com a borda direita no
+    # mesmo limite dos centavos (direita alinhada com a direita dos
+    # centavos).
     borda_direita_centavos = x_centro_centavos + (largura_centavos / 2.0)
-    x_unidade_lado = borda_direita_centavos + espaco_unidade + (largura_unidade / 2.0)
-    limite_direita_unidade = float(x_esq) + largura_caixa + (tamanho_inteiro * 0.5)
-    unidade_ao_lado = bool(
-        tem_unidade and x_unidade_lado + (largura_unidade / 2.0) <= limite_direita_unidade
-    )
-    if unidade_ao_lado:
-        x_unidade = x_unidade_lado
-        y_unidade = y_centavos
-    else:
-        x_unidade = x_centro_centavos
-        y_unidade = y_centavos - espaco_unidade - (tamanho_unidade * 0.85) if tem_unidade else y_base_total
+    x_unidade = borda_direita_centavos - (largura_unidade / 2.0)
+    y_unidade = y_centavos - espaco_unidade - (tamanho_unidade * 0.85) if tem_unidade else y_base_total
 
     tipo_forma = normalizar_forma_valor(forma_valor)
     tem_forma_valor = tipo_forma != "nenhuma"
@@ -923,11 +917,7 @@ def calcular_geometria_preco_oferta(
     pad_y = max(8.0, tamanho_inteiro * 0.06)
     x_esq_forma = x_inicial - pad_x
     y_baixo_forma = y_base_total - pad_y
-    # Com a unidade ao lado dos centavos, a forma acompanha e inclui
-    # a unidade também.
     largura_forma = largura_total_preco + (pad_x * 2.0)
-    if unidade_ao_lado:
-        largura_forma += espaco_unidade + largura_unidade
     altura_forma = (y_topo_total - y_base_total) + (pad_y * 2.0)
 
     return {
