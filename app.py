@@ -1091,10 +1091,11 @@ def criar_cartaz_pdf(
     n_extras = int(_tem_campo_extra) + int(_tem_obs_extra) + int(_tem_importa)
     # No deitado, com no máximo 1 campo extra, o valor fica grande como
     # sem extras, porque o campo cabe no espaço vazio entre o nome e o
-    # valor. Com 2 ou mais campos extras, o valor e o Leve Por baixam
-    # proporcionalmente (0,85x) para caber nesse lugar.
+    # valor. Com os dois campos extras, o nome volta para uma linha só
+    # para sobrar espaço, e o valor mantém o tamanho — não há mais
+    # redução proporcional de 0,85x.
     preco_grande = sem_extras or (eh_horizontal and n_extras <= 1)
-    fator_extra_duplo = 0.85 if (eh_horizontal and n_extras >= 2) else 1.0
+    fator_extra_duplo = 1.0
 
     if eh_horizontal:
         # Cartaz deitado: o preço fica deslocado para a esquerda, junto
@@ -1154,12 +1155,14 @@ def criar_cartaz_pdf(
         linhas_nome[-1] = (linhas_nome[-1].rstrip() + " …").strip()
 
     # Um nome com mais de uma palavra vai em duas linhas, nos dois
-    # formatos, com ou sem campos extras — os campos extras ficam entre
-    # o produto e o valor. Vale tanto para o nome que caberia em uma
-    # linha só quanto para o que ocuparia três linhas. A divisão é
-    # equilibrada pela largura das duas partes e, se não couber com a
-    # fonte atual, a fonte encolhe até caber em duas linhas.
-    if len(linhas_nome) != 2 and len(nome_prod.split()) > 1:
+    # formatos, com no máximo um campo extra — os campos extras ficam
+    # entre o produto e o valor. Com os dois campos extras, o nome volta
+    # para uma linha só (quando cabe), para sobrar espaço e o valor
+    # manter o tamanho. Vale tanto para o nome que caberia em uma linha
+    # só quanto para o que ocuparia três linhas. A divisão é equilibrada
+    # pela largura das duas partes e, se não couber com a fonte atual,
+    # a fonte encolhe até caber em duas linhas.
+    if len(linhas_nome) != 2 and len(nome_prod.split()) > 1 and n_extras < 2:
         palavras_nome = nome_prod.split(" ")
         while tam_nome > tam_nome_minimo:
             melhor_divisao = None
@@ -1379,7 +1382,9 @@ def criar_cartaz_pdf(
             folga_apos_extra = int(altura * 0.042)
         else:
             folga_apos_extra = 0
-        y_topo_limite_preco = y_cursor + folga_apos_extra - int(altura * 0.010)
+        # Folga maior entre o campo extra e o "De:" / valor, para o
+        # "Leve Por" não ficar encostado no "De:".
+        y_topo_limite_preco = y_cursor + folga_apos_extra - int(altura * 0.025)
     else:
         y_topo_limite_preco = y_cursor
     # No em pé, em vez de encolher o valor quando entra um campo extra,
