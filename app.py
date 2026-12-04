@@ -1144,13 +1144,13 @@ def criar_cartaz_pdf(
         linhas_nome = linhas_nome[:3]
         linhas_nome[-1] = (linhas_nome[-1].rstrip() + " …").strip()
 
-    # Sem campos extras, um nome com mais de uma palavra vai em duas
-    # linhas, nos dois formatos, para diminuir o espaço vago entre o
-    # nome e o valor — tanto o nome que caberia em uma linha só quanto
-    # o que ocuparia três linhas. A divisão é equilibrada pela largura
-    # das duas partes e, se não couber com a fonte atual, a fonte
-    # encolhe até caber em duas linhas.
-    if sem_extras and len(linhas_nome) != 2 and len(nome_prod.split()) > 1:
+    # Um nome com mais de uma palavra vai em duas linhas, nos dois
+    # formatos, com ou sem campos extras — os campos extras ficam entre
+    # o produto e o valor. Vale tanto para o nome que caberia em uma
+    # linha só quanto para o que ocuparia três linhas. A divisão é
+    # equilibrada pela largura das duas partes e, se não couber com a
+    # fonte atual, a fonte encolhe até caber em duas linhas.
+    if len(linhas_nome) != 2 and len(nome_prod.split()) > 1:
         palavras_nome = nome_prod.split(" ")
         while tam_nome > tam_nome_minimo:
             melhor_divisao = None
