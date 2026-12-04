@@ -1145,23 +1145,29 @@ def criar_cartaz_pdf(
         linhas_nome[-1] = (linhas_nome[-1].rstrip() + " …").strip()
 
     # No vertical, sem campos extras, um nome com mais de uma palavra
-    # que caberia em uma linha só vai em duas linhas, para diminuir o
-    # espaço vago entre o nome e o valor. A divisão é equilibrada pela
-    # largura das duas partes.
-    if (not eh_horizontal) and sem_extras and len(linhas_nome) == 1 and len(nome_prod.split()) > 1:
+    # vai em duas linhas, para diminuir o espaço vago entre o nome e o
+    # valor — tanto o nome que caberia em uma linha só quanto o que
+    # ocuparia três linhas. A divisão é equilibrada pela largura das
+    # duas partes e, se não couber com a fonte atual, a fonte encolhe
+    # até caber em duas linhas.
+    if (not eh_horizontal) and sem_extras and len(linhas_nome) != 2 and len(nome_prod.split()) > 1:
         palavras_nome = nome_prod.split(" ")
-        melhor_divisao = None
-        for i in range(1, len(palavras_nome)):
-            parte1 = " ".join(palavras_nome[:i])
-            parte2 = " ".join(palavras_nome[i:])
-            w1 = c.stringWidth(parte1, f_produto, tam_nome)
-            w2 = c.stringWidth(parte2, f_produto, tam_nome)
-            if max(w1, w2) <= largura_caixa:
-                diferenca = abs(w1 - w2)
-                if melhor_divisao is None or diferenca < melhor_divisao[0]:
-                    melhor_divisao = (diferenca, parte1, parte2)
-        if melhor_divisao is not None:
-            linhas_nome = [melhor_divisao[1], melhor_divisao[2]]
+        while tam_nome > tam_nome_minimo:
+            melhor_divisao = None
+            for i in range(1, len(palavras_nome)):
+                parte1 = " ".join(palavras_nome[:i])
+                parte2 = " ".join(palavras_nome[i:])
+                w1 = c.stringWidth(parte1, f_produto, tam_nome)
+                w2 = c.stringWidth(parte2, f_produto, tam_nome)
+                if max(w1, w2) <= largura_caixa:
+                    maior_largura = max(w1, w2)
+                    diferenca = abs(w1 - w2)
+                    if melhor_divisao is None or (maior_largura, diferenca) < (melhor_divisao[0], melhor_divisao[1]):
+                        melhor_divisao = (maior_largura, diferenca, parte1, parte2)
+            if melhor_divisao is not None:
+                linhas_nome = [melhor_divisao[2], melhor_divisao[3]]
+                break
+            tam_nome = max(tam_nome_minimo, int(tam_nome * 0.95))
 
     y_nome_inicial = topo_util - altura_topo - espaco_pos_imagem - tam_nome
     passo_fixo_nome = int(tam_nome * 1.22)
