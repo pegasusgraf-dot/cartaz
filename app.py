@@ -171,7 +171,7 @@ def login_obrigatorio_rota(f):
                 or request.method == "POST"
             )
             if is_ajax:
-                return jsonify({"erro": "Sessao expirada ou nao autenticado"}), 401
+                return jsonify({"erro": "Sessão expirada ou não autenticado"}), 401
             return render_template("login.html", erro=None)
         return f(*args, **kwargs)
 
@@ -389,7 +389,39 @@ def tem_valor_preco_valido(valor):
     try:
         return float(val_limpo) > 0
     except Exception:
-        return bool(val_limpo)
+        return False
+
+
+def normalizar_campo_extra(valor):
+    """Quantidade do 'Leve X Por' sem o texto que o modelo já inclui.
+
+    Ex.: "Leve 3" -> "3"; "LEVE 3 UNIDADES POR:" -> "3 UNIDADES";
+    "3 UNIDADES" -> "3 UNIDADES". Evita "LEVE LEVE 3 POR:".
+    """
+    texto = "" if valor is None else str(valor).strip()
+    if not texto or texto.lower() == "nan":
+        return ""
+    texto = re.sub(r"^\s*leve\s+", "", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"\s*por\s*:?\s*$", "", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"^\s*leve\s+", "", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"^\s*por\s*:?\s*", "", texto, flags=re.IGNORECASE)
+    return texto.strip()
+
+
+def normalizar_limite_por_cliente(valor):
+    """Quantidade do limite sem o texto que o modelo já inclui.
+
+    Ex.: "2 por cliente" -> "2"; "LIMITE DE: 2 POR CLIENTE" -> "2";
+    "6 UN" -> "6 UN". Evita "LIMITE DE: 2 por cliente POR CLIENTE".
+    """
+    texto = "" if valor is None else str(valor).strip()
+    if not texto or texto.lower() == "nan":
+        return ""
+    texto = re.sub(r"^\s*limite\s*(de\s*)?:?\s*", "", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"\s*por\s+cliente[s]?\s*$", "", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"\s*/\s*cliente[s]?\s*$", "", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"\s*cliente[s]?\s*$", "", texto, flags=re.IGNORECASE)
+    return texto.strip()
 
 
 def formatar_data_br(valor):
@@ -452,14 +484,14 @@ def interpretar_intervalo_validade(validade_bruta, data_inicio_bruta="", data_te
     if ini and fim:
         return {
             "tem_validade": True,
-            "linha_topo": "OFERTAS VALIDAS DE:",
+            "linha_topo": "OFERTAS VÁLIDAS DE:",
             "linha_data": f"{ini} A {fim}",
         }
 
     if fim:
         return {
             "tem_validade": True,
-            "linha_topo": "OFERTA VALIDA PARA:",
+            "linha_topo": "OFERTA VÁLIDA PARA:",
             "linha_data": fim,
         }
 
@@ -1014,12 +1046,15 @@ def criar_cartaz_pdf(
     centro_preco_x = centro_x
     largura_bloco_rodape_dir = largura_caixa * 0.36 if eh_horizontal else largura_caixa
 
-    y_obs = int(altura * (0.026 if eh_horizontal else 0.020))
+    # Rodapé empilhado: obs na base, validade acima dela e limite acima
+    # da validade — alturas distintas, sem sobreposição (no horizontal o
+    # y_limite antigo era igual ao y_obs: 0.026*altura).
+    y_obs = int(altura * (0.018 if eh_horizontal else 0.020))
     tam_obs = int(altura * (0.026 if eh_horizontal else 0.020))
     cor_obs = (255, 0, 0)
 
     tamanho_fonte_limite = int(altura * (0.036 if eh_horizontal else 0.038))
-    y_limite = int(altura * (0.026 if eh_horizontal else 0.118))
+    y_limite = int(altura * 0.118)
 
     bruto_nome = dados.get("descricao_produtos", "PRODUTO")
     nome_prod = str(bruto_nome if pd.notna(bruto_nome) else "PRODUTO").strip().upper() or "PRODUTO"
@@ -1030,10 +1065,20 @@ def criar_cartaz_pdf(
         tam_nome = int(altura * (0.065 if eh_horizontal else 0.062))
         espaco_pos_imagem = int(altura * 0.028)
 
+    # Nome longo: no máximo 3 linhas — reduz a fonte até caber e, se
+    # ainda não couber, corta na 3ª linha com reticências, para não empurrar
+    # os blocos uns sobre os outros.
+    linhas_nome = montar_linhas_centralizadas(c, nome_prod, f_produto, tam_nome, largura_caixa)
+    tam_nome_minimo = max(18, int(altura * 0.030))
+    while len(linhas_nome) > 3 and tam_nome > tam_nome_minimo:
+        tam_nome = max(tam_nome_minimo, int(tam_nome * 0.88))
+        linhas_nome = montar_linhas_centralizadas(c, nome_prod, f_produto, tam_nome, largura_caixa)
+    if len(linhas_nome) > 3:
+        linhas_nome = linhas_nome[:3]
+        linhas_nome[-1] = (linhas_nome[-1].rstrip() + " …").strip()
+
     y_nome_inicial = topo_util - altura_topo - espaco_pos_imagem - tam_nome
     passo_fixo_nome = int(tam_nome * 1.22)
-
-    linhas_nome = montar_linhas_centralizadas(c, nome_prod, f_produto, tam_nome, largura_caixa)
 
     y_nome_cursor = y_nome_inicial
     c.setFont(f_produto, tam_nome)
@@ -1051,7 +1096,8 @@ def criar_cartaz_pdf(
     obs_extra = dados.get("observacao_extra", "")
     texto_importa = obter_campo_importa(dados)
 
-    tem_extra = pd.notna(texto_extra) and str(texto_extra).strip() != "" and str(texto_extra).strip().lower() != "nan"
+    texto_extra_norm = normalizar_campo_extra(texto_extra)
+    tem_extra = bool(texto_extra_norm)
     tem_obs_extra = pd.notna(obs_extra) and str(obs_extra).strip() != "" and str(obs_extra).strip().lower() != "nan"
     tem_importa = bool(texto_importa)
 
@@ -1062,7 +1108,7 @@ def criar_cartaz_pdf(
 
     if tem_extra:
         texto_inicio = "LEVE "
-        texto_meio = str(texto_extra).strip().upper()
+        texto_meio = normalizar_campo_extra(texto_extra).upper()
         texto_fim = " POR:"
         c.setFont(f_preco_oferta, tamanho_fonte_extra)
 
@@ -1109,8 +1155,8 @@ def criar_cartaz_pdf(
         )
         y_cursor -= int(altura * 0.015)
 
-    limite_cliente = dados.get("limite_por_cliente", "")
-    tem_limite = pd.notna(limite_cliente) and str(limite_cliente).strip() != "" and str(limite_cliente).strip().lower() != "nan"
+    limite_cliente = normalizar_limite_por_cliente(dados.get("limite_por_cliente", ""))
+    tem_limite = bool(limite_cliente)
 
     unidade_medida = obter_unidade_medida(dados, modo_caixa=modo_caixa_unidade)
 
@@ -1272,26 +1318,23 @@ def criar_cartaz_pdf(
     passo_validade = int(tam_validade * 1.25)
 
     if eh_horizontal:
-        topo_obs_dir = desenhar_bloco_alinhado_direita(
-            c,
-            x_dir,
-            y_obs,
-            obs_texto,
-            f_detalhes,
-            tam_obs,
-            largura_bloco_rodape_dir,
-            cor_obs,
-        )
+        # Rodapé centralizado e empilhado (como no vertical): obs na base,
+        # validade acima dela e limite (desenhado antes, em y_limite) acima
+        # da validade. Nada alinhado à direita nem sobreposto.
+        y_data_h = int(altura * 0.052)
+        y_topo_h = y_data_h + int(tam_validade * 1.45)
         if validade_info["tem_validade"]:
-            y_data_paisagem = topo_obs_dir + int(altura * 0.012)
-            y_topo_paisagem = y_data_paisagem + passo_validade
-
-            c.setFont(f_detalhes, tam_validade)
-            c.setFillColorRGB(0, 0, 0)
-            c.drawRightString(x_dir, y_topo_paisagem, validade_info["linha_topo"])
-
-            c.setFillColorRGB(255 / 255, 0, 0)
-            c.drawRightString(x_dir, y_data_paisagem, validade_info["linha_data"])
+            desenhar_texto_centralizado(
+                c, centro_x, y_topo_h, validade_info["linha_topo"], f_detalhes, tam_validade, (0, 0, 0)
+            )
+            desenhar_texto_centralizado(
+                c, centro_x, y_data_h, validade_info["linha_data"], f_detalhes, tam_validade, (255, 0, 0)
+            )
+        linhas_obs = montar_linhas_centralizadas(c, obs_texto, f_detalhes, tam_obs, largura_caixa)
+        y_obs_inicio = y_obs + max(0, len(linhas_obs) - 1) * int(tam_obs * 1.2)
+        desenhar_bloco_centralizado(
+            c, margem_x, y_obs_inicio, obs_texto, f_detalhes, tam_obs, largura_caixa, cor_obs
+        )
     else:
         if validade_info["tem_validade"]:
             y_data_vert = int(altura * 0.046)
@@ -1310,6 +1353,20 @@ def criar_cartaz_pdf(
             desenhar_bloco_centralizado(
                 c, margem_x, int(altura * 0.026), obs_texto, f_detalhes, tam_obs, largura_caixa, cor_obs
             )
+
+    if tem_dobra:
+        # Guia da dobra de 4 cm: linha tracejada sutil na altura da dobra.
+        y_dobra = topo_util
+        c.saveState()
+        c.setStrokeColorRGB(0.55, 0.55, 0.55)
+        c.setLineWidth(max(1.0, 1.2 * fator_escala))
+        c.setDash(6, 4)
+        c.line(margem_x, y_dobra, largura - margem_x, y_dobra)
+        c.setDash()
+        c.setFont(f_detalhes, max(10, int(altura * 0.012)))
+        c.setFillColorRGB(0.4, 0.4, 0.4)
+        c.drawRightString(largura - margem_x, y_dobra + 4, "DOBRA — 4 cm")
+        c.restoreState()
 
     c.restoreState()
 
@@ -1353,7 +1410,7 @@ def login():
     if request.method == "POST":
         usuarios_validos = obter_usuarios_permitidos()
         if not usuarios_validos:
-            erro = "Configure CARTAZ_LOGIN/CARTAZ_PASSWORD ou CARTAZ_USERS nas variaveis de ambiente."
+            erro = "Configure CARTAZ_LOGIN/CARTAZ_PASSWORD ou CARTAZ_USERS nas variáveis de ambiente."
         else:
             usuario = (request.form.get("usuario") or "").strip()
             senha = request.form.get("senha") or ""
@@ -1363,7 +1420,7 @@ def login():
                 session["autenticado"] = True
                 session["usuario"] = usuario
                 return redirect(url_for("index"))
-            erro = "Usuario ou senha invalidos."
+            erro = "Usuário ou senha inválidos."
 
     return render_template("login.html", erro=erro)
 
@@ -1745,8 +1802,8 @@ def gerar_avulso():
         forma_val, cor_forma = _extrair_estilo_forma_request(request)
         modo_caixa_unidade = _extrair_modo_caixa_unidade_request(request)
 
-        if not nome_prod or not preco_oferta:
-            return "Preencha o Nome do Produto e o Preço 'Por'.", 400
+        if not nome_prod or not tem_valor_preco_valido(preco_oferta):
+            return "Preencha o Nome do Produto e um Preço 'Por' maior que zero.", 400
 
         validade_val = (form.get("validade") or "").strip()
         data_inicio_val = (form.get("data_inicio") or "").strip()
