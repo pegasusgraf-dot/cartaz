@@ -1058,12 +1058,22 @@ def criar_cartaz_pdf(
 
     bruto_nome = dados.get("descricao_produtos", "PRODUTO")
     nome_prod = str(bruto_nome if pd.notna(bruto_nome) else "PRODUTO").strip().upper() or "PRODUTO"
+    # Sem campos extras entre nome e preço (Leve Por, Observação Extra,
+    # Importado), nome e preço ficam maiores para não sobrar espaço vago.
+    _obs_extra_vazia = dados.get("observacao_extra", "")
+    sem_extras = not (
+        bool(normalizar_campo_extra(dados.get("campo_extra", "")))
+        or (pd.notna(_obs_extra_vazia) and str(_obs_extra_vazia).strip() != "" and str(_obs_extra_vazia).strip().lower() != "nan")
+        or bool(obter_campo_importa(dados))
+    )
     if tem_dobra:
         tam_nome = int(altura * (0.058 if eh_horizontal else 0.055))
         espaco_pos_imagem = int(altura * 0.022)
     else:
         tam_nome = int(altura * (0.065 if eh_horizontal else 0.062))
         espaco_pos_imagem = int(altura * 0.028)
+    if sem_extras:
+        tam_nome = int(tam_nome * 1.25)
 
     # Nome longo: no máximo 3 linhas — reduz a fonte até caber e, se
     # ainda não couber, corta na 3ª linha com reticências, para não empurrar
@@ -1071,7 +1081,9 @@ def criar_cartaz_pdf(
     linhas_nome = montar_linhas_centralizadas(c, nome_prod, f_produto, tam_nome, largura_caixa)
     tam_nome_minimo = max(18, int(altura * 0.030))
     while len(linhas_nome) > 3 and tam_nome > tam_nome_minimo:
-        tam_nome = max(tam_nome_minimo, int(tam_nome * 0.88))
+        # Passo menor sem extras, para o nome longo não encolher abaixo
+        # do tamanho que teria com os campos extras preenchidos.
+        tam_nome = max(tam_nome_minimo, int(tam_nome * (0.95 if sem_extras else 0.88)))
         linhas_nome = montar_linhas_centralizadas(c, nome_prod, f_produto, tam_nome, largura_caixa)
     if len(linhas_nome) > 3:
         linhas_nome = linhas_nome[:3]
@@ -1189,11 +1201,18 @@ def criar_cartaz_pdf(
         modo_caixa_unidade=modo_caixa_unidade,
     )
     largura_referencia_amostra = max(1.0, geom_amostra["largura_total_preco"])
-    largura_desejada_preco = largura_bloco_preco * (0.78 if eh_horizontal else 0.84)
+    if sem_extras:
+        # No horizontal, cresce menos para não espremer o rodapé do lado.
+        largura_desejada_preco = largura_bloco_preco * (0.84 if eh_horizontal else 0.92)
+    else:
+        largura_desejada_preco = largura_bloco_preco * (0.78 if eh_horizontal else 0.84)
     tam_por_largura = int(tam_base_amostra * (largura_desejada_preco / largura_referencia_amostra))
 
     piso_preco = int(altura * (0.14 if eh_horizontal else 0.11))
-    teto_preco = int(altura * (0.34 if eh_horizontal else 0.28))
+    if sem_extras:
+        teto_preco = int(altura * (0.36 if eh_horizontal else 0.32))
+    else:
+        teto_preco = int(altura * (0.34 if eh_horizontal else 0.28))
     tamanho_fonte_preco = max(piso_preco, min(teto_preco, tam_por_largura))
 
     if eh_horizontal:
