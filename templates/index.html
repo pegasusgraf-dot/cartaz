@@ -1022,9 +1022,9 @@
       if (porEl && porCent !== null) {
         const porDivididoCent = Math.round(porCent / divisor);
         porEl.value = centavosParaPrecoBR(porDivididoCent);
-        const gramas = 1000 / divisor;
-        const gramasTxt = Number.isInteger(gramas) ? String(gramas) : String(gramas).replace(".", ",");
-        fracionarOriginais.obsTexto = "a cada " + gramasTxt + "g";
+        // A frase da observação é sempre "a cada 100g", por padrão,
+        // qualquer que seja o divisor digitado no campo "Dividido por".
+        fracionarOriginais.obsTexto = "a cada 100g";
         if (obsEl) obsEl.value = fracionarOriginais.obsTexto;
         fracionarOriginais.extraTexto = "nessa oferta sai o valor de R$ " + centavosParaPrecoBR(porDivididoCent) + " por unidade";
         if (extraEl) extraEl.value = fracionarOriginais.extraTexto;
