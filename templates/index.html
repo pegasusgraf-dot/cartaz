@@ -347,9 +347,33 @@
           <input id="preco_oferta" type="text" placeholder="Ex: 24,90" />
         </div>
         <div class="campo">
+          <label><input id="fracionar" type="checkbox" /> Fracionar</label>
+          <div id="fracionar-opcoes" style="display: none; margin-top: 6px;">
+            <label for="fracionar_divisor">Dividido por</label>
+            <input id="fracionar_divisor" type="number" min="2" step="1" value="10" />
+            <span class="dica-campo">Divide o preço "De" e o "Por" pelo número informado e preenche a observação com o valor por fração.</span>
+          </div>
+        </div>
+        <div class="campo">
           <label for="unidade_medida">Unidade de Medida</label>
-          <input id="unidade_medida" name="unidade_medida" type="text" placeholder="Ex: KG, Kg, kg, Un, pct" />
-          <span class="dica-campo">Respeita maiúsculas/minúsculas. Ex: KG, Kg, kg, Un, pct</span>
+          <select id="unidade_medida" name="unidade_medida">
+            <option value="" selected>Sem unidade</option>
+            <option value="un">un</option>
+            <option value="kg">kg</option>
+            <option value="g">g</option>
+            <option value="L">L</option>
+            <option value="mL">mL</option>
+            <option value="cx">cx</option>
+            <option value="pct">pct</option>
+            <option value="dz">dz</option>
+            <option value="par">par</option>
+            <option value="fd">fd</option>
+            <option value="m">m</option>
+            <option value="cm">cm</option>
+            <option value="m²">m²</option>
+            <option value="m³">m³</option>
+          </select>
+          <span class="dica-campo">É só escolher. A sigla já sai no formato certo (kg, L, mL, un...).</span>
         </div>
         <div class="campo">
           <label for="campo_extra">Leve X Por: (opcional)</label>
@@ -905,6 +929,7 @@
     }
 
     function limparAvulso() {
+      desligarFracionar();
       ["descricao_produtos", "preco_normal", "preco_oferta", "unidade_medida",
        "campo_extra", "observacao_extra", "limite_por_cliente", "validade"
       ].forEach((id) => {
@@ -935,6 +960,84 @@
       const el = document.getElementById("descricao_produtos");
       const cont = document.getElementById("contador-nome");
       if (el && cont) cont.textContent = `${el.value.length}/60`;
+    }
+
+    // Fracionar: divide o preço "De" e o "Por" pelo número informado
+    // (padrão 10, ou seja, o preço do quilo vira o preço de cada 100 g),
+    // preenche a observação com "a cada 100g" e o campo extra com
+    // "nessa oferta sai o valor de R$ X por unidade". Os valores
+    // originais são guardados para recalcular quando o divisor mudar
+    // e para voltar tudo ao desligar o seletor.
+    let fracionarOriginais = null;
+
+    // Valores em centavos (número inteiro), para o arredondamento
+    // da divisão ser o de centavo para cima, sem erro de ponto
+    // flutuante (ex.: 29,90 / 4 = 7,48, e não 7,47).
+    function precoParaCentavos(texto) {
+      const n = parseFloat(String(texto).replace(/\./g, "").replace(",", "."));
+      return isNaN(n) ? null : Math.round(n * 100);
+    }
+
+    function centavosParaPrecoBR(centavos) {
+      return (centavos / 100).toFixed(2).replace(".", ",");
+    }
+
+    function aplicarFracionar() {
+      const chk = document.getElementById("fracionar");
+      const opcoes = document.getElementById("fracionar-opcoes");
+      const divisorEl = document.getElementById("fracionar_divisor");
+      const obsEl = document.getElementById("observacao");
+      const extraEl = document.getElementById("observacao_extra");
+      if (!chk || !divisorEl) return;
+      if (opcoes) opcoes.style.display = chk.checked ? "block" : "none";
+      if (!chk.checked) {
+        if (fracionarOriginais) {
+          const deEl = document.getElementById("preco_normal");
+          const porEl = document.getElementById("preco_oferta");
+          if (deEl && fracionarOriginais.de !== null) deEl.value = fracionarOriginais.de;
+          if (porEl && fracionarOriginais.por !== null) porEl.value = fracionarOriginais.por;
+          if (obsEl && obsEl.value === fracionarOriginais.obsTexto) obsEl.value = fracionarOriginais.obsOriginal;
+          if (extraEl && extraEl.value === fracionarOriginais.extraTexto) extraEl.value = fracionarOriginais.extraOriginal;
+          fracionarOriginais = null;
+        }
+        agendarPreviewAvulso(200);
+        return;
+      }
+      if (!fracionarOriginais) {
+        fracionarOriginais = {
+          de: document.getElementById("preco_normal") ? document.getElementById("preco_normal").value : "",
+          por: document.getElementById("preco_oferta") ? document.getElementById("preco_oferta").value : "",
+          obsOriginal: obsEl ? obsEl.value : "",
+          extraOriginal: extraEl ? extraEl.value : "",
+          obsTexto: "",
+          extraTexto: "",
+        };
+      }
+      const divisor = parseInt(divisorEl.value, 10) || 10;
+      const deCent = precoParaCentavos(fracionarOriginais.de);
+      const porCent = precoParaCentavos(fracionarOriginais.por);
+      const deEl = document.getElementById("preco_normal");
+      const porEl = document.getElementById("preco_oferta");
+      if (deEl && deCent !== null) deEl.value = centavosParaPrecoBR(Math.round(deCent / divisor));
+      if (porEl && porCent !== null) {
+        const porDivididoCent = Math.round(porCent / divisor);
+        porEl.value = centavosParaPrecoBR(porDivididoCent);
+        const gramas = 1000 / divisor;
+        const gramasTxt = Number.isInteger(gramas) ? String(gramas) : String(gramas).replace(".", ",");
+        fracionarOriginais.obsTexto = "a cada " + gramasTxt + "g";
+        if (obsEl) obsEl.value = fracionarOriginais.obsTexto;
+        fracionarOriginais.extraTexto = "nessa oferta sai o valor de R$ " + centavosParaPrecoBR(porDivididoCent) + " por unidade";
+        if (extraEl) extraEl.value = fracionarOriginais.extraTexto;
+      }
+      agendarPreviewAvulso(200);
+    }
+
+    function desligarFracionar() {
+      const chk = document.getElementById("fracionar");
+      if (chk) chk.checked = false;
+      const opcoes = document.getElementById("fracionar-opcoes");
+      if (opcoes) opcoes.style.display = "none";
+      fracionarOriginais = null;
     }
 
     function montarFormDataPlanilha(codigosOverride = null) {
@@ -1192,6 +1295,11 @@
       renderizarGradeFundos(listaFundosDisponiveis);
       notificarMudancaEstilo();
     });
+
+    const fracionarChk = document.getElementById("fracionar");
+    if (fracionarChk) fracionarChk.addEventListener("change", aplicarFracionar);
+    const fracionarDiv = document.getElementById("fracionar_divisor");
+    if (fracionarDiv) fracionarDiv.addEventListener("input", aplicarFracionar);
 
     document.getElementById("forma_valor").addEventListener("change", notificarMudancaEstilo);
 
