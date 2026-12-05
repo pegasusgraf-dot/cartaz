@@ -354,7 +354,7 @@
           <div id="dividido-por-opcoes" style="display: none; margin-top: 6px;">
             <label for="dividido_por_valor">Dividir por</label>
             <input id="dividido_por_valor" type="number" min="2" step="1" value="10" />
-            <span class="dica-campo">O valor digitado continua no lugar da oferta; só a frase da observação mostra o valor dividido.</span>
+            <span class="dica-campo">O valor digitado continua no lugar da oferta; só a frase da observação extra mostra o valor dividido.</span>
           </div>
         </div>
         <div class="campo">
@@ -967,15 +967,20 @@
     }
 
     // Fracionar e Dividido por: dois seletores lado a lado, um ou outro.
+    // As frases vão para o campo de OBSERVAÇÃO EXTRA (entre o nome e
+    // o valor, no cartaz), e não para a Observação / Rodapé.
     // - Fracionar: só ticar. Divide o preço "De" e o "Por" por 10 e
-    //   escreve "a cada 100g" na observação. Não abre campo nenhum.
+    //   escreve "a cada 100g" na observação extra. Não abre campo nenhum.
+    //   Se o seletor já estiver marcado e o preço for digitado depois,
+    //   a divisão também é aplicada ao valor digitado (ao sair do campo).
     // - Dividido por: ao ticar, abre o campo para digitar por quanto
     //   dividir. O valor digitado continua no lugar da oferta (os
-    //   preços não mudam); só a observação recebe a frase
+    //   preços não mudam); só a observação extra recebe a frase
     //   "nessa oferta sai R$ X por unidade", com o valor real dividido
     //   pelo número digitado. Os valores originais são guardados para
     //   voltar tudo ao desligar o seletor.
     let fracionarOriginais = null;
+    let fracionarUltimoDividido = { de: "", por: "" };
     let divididoPorObsOriginal = null;
     let divididoPorFrase = "";
 
@@ -991,10 +996,14 @@
       return (centavos / 100).toFixed(2).replace(".", ",");
     }
 
+    function campoObservacaoExtra() {
+      return document.getElementById("observacao_extra");
+    }
+
     function restaurarFracionar() {
       const chk = document.getElementById("fracionar");
       if (chk) chk.checked = false;
-      const obsEl = document.getElementById("observacao");
+      const obsEl = campoObservacaoExtra();
       if (fracionarOriginais) {
         const deEl = document.getElementById("preco_normal");
         const porEl = document.getElementById("preco_oferta");
@@ -1003,6 +1012,7 @@
         if (obsEl && obsEl.value === "a cada 100g") obsEl.value = fracionarOriginais.obsOriginal;
         fracionarOriginais = null;
       }
+      fracionarUltimoDividido = { de: "", por: "" };
     }
 
     function restaurarDivididoPor() {
@@ -1010,7 +1020,7 @@
       if (chk) chk.checked = false;
       const opcoes = document.getElementById("dividido-por-opcoes");
       if (opcoes) opcoes.style.display = "none";
-      const obsEl = document.getElementById("observacao");
+      const obsEl = campoObservacaoExtra();
       if (divididoPorObsOriginal !== null && obsEl && obsEl.value === divididoPorFrase) {
         obsEl.value = divididoPorObsOriginal;
       }
@@ -1018,9 +1028,20 @@
       divididoPorFrase = "";
     }
 
+    function dividirPrecoFracionar(el, chave) {
+      if (!el) return;
+      const cent = precoParaCentavos(el.value);
+      if (cent === null) return;
+      if (!fracionarOriginais) fracionarOriginais = { de: "", por: "", obsOriginal: "" };
+      fracionarOriginais[chave] = el.value;
+      const dividido = centavosParaPrecoBR(Math.round(cent / 10));
+      el.value = dividido;
+      fracionarUltimoDividido[chave] = dividido;
+    }
+
     function aplicarFracionar() {
       const chk = document.getElementById("fracionar");
-      const obsEl = document.getElementById("observacao");
+      const obsEl = campoObservacaoExtra();
       if (!chk) return;
       if (!chk.checked) {
         restaurarFracionar();
@@ -1035,13 +1056,22 @@
           obsOriginal: obsEl ? obsEl.value : "",
         };
       }
-      const deCent = precoParaCentavos(fracionarOriginais.de);
-      const porCent = precoParaCentavos(fracionarOriginais.por);
+      dividirPrecoFracionar(document.getElementById("preco_normal"), "de");
+      dividirPrecoFracionar(document.getElementById("preco_oferta"), "por");
+      if (obsEl) obsEl.value = "a cada 100g";
+      agendarPreviewAvulso(200);
+    }
+
+    // Se o Fracionar já está marcado e o preço é digitado depois, a
+    // divisão é aplicada ao sair do campo. O valor já dividido não é
+    // dividido de novo (compara com o último valor dividido escrito).
+    function aplicarFracionarAoDigitarPreco() {
+      const chk = document.getElementById("fracionar");
+      if (!chk || !chk.checked) return;
       const deEl = document.getElementById("preco_normal");
       const porEl = document.getElementById("preco_oferta");
-      if (deEl && deCent !== null) deEl.value = centavosParaPrecoBR(Math.round(deCent / 10));
-      if (porEl && porCent !== null) porEl.value = centavosParaPrecoBR(Math.round(porCent / 10));
-      if (obsEl) obsEl.value = "a cada 100g";
+      if (deEl && deEl.value !== fracionarUltimoDividido.de) dividirPrecoFracionar(deEl, "de");
+      if (porEl && porEl.value !== fracionarUltimoDividido.por) dividirPrecoFracionar(porEl, "por");
       agendarPreviewAvulso(200);
     }
 
@@ -1049,7 +1079,7 @@
       const chk = document.getElementById("dividido_por");
       const opcoes = document.getElementById("dividido-por-opcoes");
       const divisorEl = document.getElementById("dividido_por_valor");
-      const obsEl = document.getElementById("observacao");
+      const obsEl = campoObservacaoExtra();
       if (!chk) return;
       if (opcoes) opcoes.style.display = chk.checked ? "block" : "none";
       if (!chk.checked) {
@@ -1338,6 +1368,9 @@
       const dp = document.getElementById("dividido_por");
       if (dp && dp.checked) aplicarDivididoPor();
     });
+    const precoNormalEl = document.getElementById("preco_normal");
+    if (precoNormalEl) precoNormalEl.addEventListener("change", aplicarFracionarAoDigitarPreco);
+    if (precoOfertaEl) precoOfertaEl.addEventListener("change", aplicarFracionarAoDigitarPreco);
 
     document.getElementById("forma_valor").addEventListener("change", notificarMudancaEstilo);
 
